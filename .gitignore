@@ -1,0 +1,8 @@
+node_modules
+dist
+*.local
+.DS_Store
+# Training data never lives in this repository: it stays on the device and in the private data repo.
+*.json.bak
+seed*.json
+training-log-*.json

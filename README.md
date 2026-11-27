@@ -1,0 +1,33 @@
+# Training Log
+
+PWA para registrar una rutina de fuerza Full Body 3x con progresión automática (doble progresión con reinicio de reps), revisión semanal y biblioteca de técnica. Funciona sin conexión y se instala desde Chrome en Android.
+
+## Datos
+
+La app no guarda datos en este repositorio. Todo vive primero en el dispositivo (IndexedDB) y, si conectas un repositorio **privado** en Ajustes, se refleja ahí como un JSON por documento:
+
+```
+plan.json · settings.json · sessions/<fecha>_<día>.json · notes/<lunes>.json
+```
+
+El token es un fine-grained personal access token limitado a ese repositorio (Contents: read and write). Se guarda solo en el dispositivo.
+
+## Desarrollo
+
+```
+npm install
+npm run dev      # servidor local
+npm test         # pruebas del motor y del espejo de GitHub
+npm run build    # PWA en dist/ (base /training-log/)
+```
+
+Cada push a `main` compila, prueba y publica en GitHub Pages (`.github/workflows/deploy.yml`). La app muestra "Actualización lista" cuando hay una versión nueva.
+
+## Estructura
+
+- `src/engine/core.js`: motor de progresión portado sin cambios de lógica desde Training Log v10 (más el RIR registrado por serie).
+- `src/engine/figures.js` y `src/engine/library.js`: figuras animadas y contenido de la biblioteca.
+- `src/lib/`: almacenamiento local, espejo de GitHub, sesión en curso.
+- `src/screens/`: Hoy, Progreso, Semana, Biblioteca, Plan, Ajustes.
+
+Librerías: React, Base UI (Drawer, NumberField, Switch), Sonner, NumberFlow, cmdk, Motion, Recharts, dnd kit, Zustand, idb, vite-plugin-pwa.
