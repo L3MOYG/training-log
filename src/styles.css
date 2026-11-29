@@ -452,3 +452,53 @@ dl.tech dd { margin: 0; }
 .cpv { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cpvbox { display: flex; align-items: center; gap: 6px; border-radius: 10px; padding: 8px 10px; font-size: 12px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.25); min-width: 0; }
 .cpvbox .dotc { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+
+/* ---------- v11.2: Inicio as a dial ---------- */
+.home { display: flex; flex-direction: column; }
+.dial-wrap { position: relative; display: grid; place-items: center; margin: 4px auto 0; width: min(300px, 82vw); aspect-ratio: 1; }
+.dial-glow { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 68%); opacity: 0.55; filter: blur(8px); }
+.dial-glow.live { animation: breathe 3.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0.4; transform: scale(0.96); } 50% { opacity: 0.85; transform: scale(1.03); } }
+.dial { position: relative; width: 100%; height: 100%; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dial .trk { stroke: var(--surface-3); fill: none; stroke-linecap: round; }
+.dial .seglab { font: 600 9.5px var(--mono); fill: var(--faint); letter-spacing: 0.04em; }
+.dial .seglab.on { fill: var(--on-accent); }
+.dial-center { position: absolute; inset: 22%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.dial-eyebrow { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--muted); }
+.dial-letter { font-size: 92px; font-weight: 250; line-height: 0.95; letter-spacing: -0.04em; color: var(--ink); margin: 2px 0 4px; display: grid; place-items: center; min-height: 88px; }
+.dial-letter svg.i { width: 64px; height: 64px; stroke-width: 1.25; color: var(--accent); }
+.dial-sub { font-size: 13px; color: var(--muted); max-width: 150px; line-height: 1.3; }
+.dial-meta { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); margin-top: 2px; }
+.dial-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--faint); }
+.cta-row { display: flex; justify-content: center; gap: 8px; margin: 18px 0 22px; }
+.btn.pill { border-radius: 999px; min-height: 50px; padding: 0 26px; font-size: 15px; }
+.cta-badge { margin-left: 4px; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--on-accent) 18%, transparent); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; text-align: left; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0; margin-bottom: 18px; }
+.stat-i { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; border-left: 1px solid var(--line); min-width: 0; }
+.stat-i:first-child { border-left: 0; padding-left: 4px; }
+.sv { font-size: 34px; font-weight: 300; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
+.sl { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbar { height: 2px; background: var(--surface-3); border-radius: 1px; margin-top: 6px; overflow: hidden; }
+.sbar i { display: block; height: 100%; background: var(--accent); }
+.panel { margin-bottom: 18px; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); margin: 0 4px 6px; }
+.panel-h .faint { text-transform: none; letter-spacing: 0; }
+.recov { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 4px; }
+.recov span { display: flex; flex-direction: column; }
+.recov b { font-size: 24px; font-weight: 300; letter-spacing: -0.02em; }
+.recov small { font-size: 11px; color: var(--muted); }
+.liftrow { display: grid; grid-template-columns: minmax(0, 1fr) 76px 76px; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.liftrow:last-child { border-bottom: 0; }
+.liftrow .ln { font-size: 14px; display: flex; flex-direction: column; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.liftrow .ln small { font-size: 11px; color: var(--accent); }
+.liftrow .ln small.neg { color: var(--signal); }
+.liftrow .spark { height: 26px; }
+.liftrow .lv { text-align: right; font-size: 22px; font-weight: 300; letter-spacing: -0.02em; }
+.liftrow .lv small { font-size: 11px; color: var(--muted); }
+.noteline { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 14px 16px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); margin-bottom: 18px; }
+.nl-k { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent); flex: none; }
+.nl-t { flex: 1; min-width: 0; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.footlinks { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 2px; margin-bottom: 8px; }
+.footlinks button { font-size: 13px; color: var(--muted); padding: 10px 10px; border-radius: 10px; }
+.footlinks button + button::before { content: "·"; margin-right: 10px; color: var(--faint); }

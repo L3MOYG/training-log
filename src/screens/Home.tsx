@@ -53,118 +53,93 @@ export function Home() {
   });
 
   const h = health[today] || {};
-  const charges = Array.from({ length: 14 }, (_, i) => health[E.addDays(today, i - 13)]?.charge ?? null);
+  const hasH = h.charge != null || h.sleepH != null || h.rhr != null || h.hrv != null;
   const lifts = E.allExercises().filter((e: any) => e.type === "Compound" && !E.isBW(e))
     .map((e: any) => ({ e, h: E.weeklyBests(E.historyFor(e.key), "best") }))
-    .filter((x: any) => x.h.length >= 3).sort((a: any, b: any) => b.h.length - a.h.length).slice(0, 4);
+    .filter((x: any) => x.h.length >= 3).sort((a: any, b: any) => b.h.length - a.h.length).slice(0, 3);
   const prevMon = E.addDays(mon, -7);
   const note = E.noteFor(prevMon) ? { mon: prevMon, n: E.noteFor(prevMon) } : null;
   const lastSaved = S.sessions[0];
 
+  // ring data: this week's three sessions, the six-week cycle, and the level
+  const weekDays = S.plan.days.map((d: any) => {
+    const date = week.find((w) => w.planned?.id === d.id)?.date || E.addDays(mon, (E.DAY_WEEKDAY[d.label] + 6) % 7);
+    return { id: d.id, done: !!S.sessions.find((x: any) => x.date >= mon && x.date <= E.addDays(mon, 6) && x.day === d.id), next: next.d.id === d.id && next.date <= E.addDays(mon, 6), date };
+  });
+  const daysTo = Math.round((E.parseIso(next.date) - E.parseIso(today)) / 86400000);
+  const isToday = next.date === today && !savedToday;
+  const eyebrow = savedToday ? "Hoy · completada" : isToday ? (doneSets ? "Hoy · en curso" : "Hoy toca") : "Próxima sesión";
+  const sub = savedToday
+    ? `${savedToday.totals?.sets} series · ${Math.round(E.toU(savedToday.totals?.volume || 0)).toLocaleString("en-US")} ${S.unit}`
+    : `${focusName(next.d)} · ${isToday ? "≈" + E.hm(E.estMinutes(exs, recs)) : daysTo === 1 ? "mañana" : `${dayName(next.d).toLowerCase()} ${E.parseIso(next.date).getDate()}`}`;
+  const extra = readinessExtra(null, h);
 
   return (
     <div className="screen home">
-      <R i={0}>
-        <div className="card hero-next">
-          <div className="pad">
-            <div className="eyebrow">{savedToday ? "Hoy ya entrenaste" : next.date === today ? "Hoy te toca" : `Próxima sesión · ${dayName(next.d)} ${shortDate(next.date)}`}</div>
-            {savedToday ? (
-              <>
-                <h2 className="big-title">{savedToday.day} · {focusName(E.planDay(savedToday.day))}</h2>
-                <div className="lead num">{savedToday.totals?.sets} series · {Math.round(E.toU(savedToday.totals?.volume || 0)).toLocaleString("en-US")} {S.unit}{E.durationOf(savedToday) ? ` · ${E.hm(E.durationOf(savedToday))}` : ""}</div>
-                <div className="xact" style={{ marginTop: 12 }}>
-                  <button className="btn primary press" onClick={() => useUI.setState({ summaryId: savedToday.id })}>Ver resumen</button>
-                  <button className="btn press" onClick={() => openSession(next.d.id, next.date)}>Siguiente: {dayName(next.d)}</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2 className="big-title">{next.d.id} · {focusName(next.d)}</h2>
-                <div className="lead num">{exs.length} ejercicios · ≈{E.hm(E.estMinutes(exs, recs))}{ups ? ` · ${ups} ${ups === 1 ? "subida" : "subidas"} de carga` : ""}</div>
-                <ul className="nextlist">
-                  {exs.slice(0, 4).map((ex: any, i: number) => (
-                    <li key={ex.key}><span>{ex.name}</span><span className="num">{loadTxt(recs[i], ex)}{recs[i].status === "increase" ? " ↑" : ""}</span></li>
-                  ))}
-                  {exs.length > 4 && <li className="faint"><span>y {exs.length - 4} más</span><span /></li>}
-                </ul>
-                <button className="btn primary wide press" style={{ marginTop: 12 }} onClick={() => openSession(next.d.id, next.date)}>
-                  {doneSets ? `Continuar · ${doneSets} series hechas` : next.date === today ? "Empezar sesión" : "Ver la sesión"}<Icon n="chevR" size="sm" />
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </R>
+      <div className="dial-wrap">
+        <div className={"dial-glow" + (isToday ? " live" : "")} aria-hidden="true" />
+        <Dial weekDays={weekDays} cycleWeek={ph.week} deload={!!ph.deload} pct={m.lv.pct}
+          label={`${eyebrow}: ${savedToday ? savedToday.day : next.d.id} ${focusName(next.d)}. Semana ${ph.week} de 6. ${weekDays.filter((w: any) => w.done).length} de 3 sesiones esta semana. Nivel ${m.lv.level}.`}>
+          <div className="dial-eyebrow">{eyebrow}</div>
+          <div className="dial-letter">{savedToday ? <Icon n="check" /> : next.d.id}</div>
+          <div className="dial-sub num">{sub}</div>
+        </Dial>
+      </div>
+      <motion.div className="dial-meta" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.4 }}>
+        <span>Semana {ph.week} de 6 · {ph.name}</span>
+        <span className="dot" />
+        <span>{weekDays.filter((w: any) => w.done).length} de 3 esta semana</span>
+      </motion.div>
 
       <R i={1}>
-        <div className="card pad">
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
-            <b style={{ fontWeight: 560, whiteSpace: "nowrap" }}>Esta semana · {week.filter((w) => w.s).length} de 3</b>
-            <span className="lead num" style={{ marginLeft: "auto", fontSize: 12, textAlign: "right" }}>S{ph.week} · {ph.name}</span>
-          </div>
-          <div className="weekstrip">
-            {week.map((w, i) => (
-              <button key={w.date} className={"wd press" + (w.s ? " on" : w.planned ? " plan" : "") + (w.isToday ? " today" : "")}
-                onClick={() => (w.s ? useUI.setState({ summaryId: w.s.id }) : w.planned ? openSession(w.planned.id, w.date) : null)}
-                aria-label={`${shortDate(w.date)}${w.s ? ": sesión " + w.s.day : w.planned ? ": toca " + w.planned.id : ""}`}>
-                <span className="l">{WD[i]}</span>
-                <span className="c">{w.s ? <Icon n="check" size="xs" /> : w.planned ? w.planned.id : ""}</span>
-                <span className="d num">{E.parseIso(w.date).getDate()}</span>
-              </button>
-            ))}
-          </div>
-          <div className="cycle" aria-hidden="true">{Array.from({ length: 6 }, (_, j) => <i key={j} className={j + 1 < ph.week ? "done" : j + 1 === ph.week ? "now" : ""} />)}</div>
+        <div className="cta-row">
+          {savedToday ? (
+            <>
+              <button className="btn primary pill press" onClick={() => useUI.setState({ summaryId: savedToday.id })}>Ver resumen</button>
+              <button className="btn pill press" onClick={() => openSession(next.d.id, next.date)}>Siguiente · {dayName(next.d).slice(0, 3)}</button>
+            </>
+          ) : (
+            <button className={"btn primary pill press" + (isToday ? " ready" : "")} onClick={() => openSession(next.d.id, next.date)}>
+              {doneSets ? `Continuar · ${doneSets} series` : isToday ? "Empezar sesión" : "Ver la sesión"}{ups && !doneSets ? <span className="cta-badge num">{ups} ↑</span> : null}
+            </button>
+          )}
         </div>
       </R>
 
       <R i={2}>
-        <button className="card pad momentum press" onClick={() => setAch(true)} aria-label="Ver logros">
-          <Ring pct={m.lv.pct} level={m.lv.level} />
-          <span className="mtext">
-            <b>Nivel {m.lv.level} · {levelTitle(m.lv.level)}</b>
-            <span className="lead num">{(m.lv.need - m.lv.into).toLocaleString("en-US")} XP para el nivel {m.lv.level + 1}</span>
-            <span className="mrow2">
-              <span className="chip acc"><Icon n="bolt" size="xs" />{m.streak ? `Racha de ${m.streak} ${m.streak === 1 ? "semana" : "semanas"}` : "Completa 3 sesiones para iniciar racha"}</span>
-              {m.next && <span className="chip">Siguiente: {m.next.title}</span>}
-            </span>
-          </span>
-          <Icon n="chevR" />
+        <button className="stats press" onClick={() => setAch(true)} aria-label="Nivel, racha y récords: ver logros">
+          <span className="stat-i"><span className="sv num"><Num value={m.lv.level} decimals={0} /></span><span className="sl">Nivel · {levelTitle(m.lv.level)}</span><span className="sbar"><i style={{ width: `${m.lv.pct * 100}%` }} /></span></span>
+          <span className="stat-i"><span className="sv num"><Num value={m.streak} decimals={0} /></span><span className="sl">{m.streak === 1 ? "Semana" : "Semanas"} de racha</span></span>
+          <span className="stat-i"><span className="sv num"><Num value={m.prs} decimals={0} /></span><span className="sl">Récords</span></span>
         </button>
       </R>
 
-      <R i={3}>
-        <div className="card pad">
-          <div style={{ display: "flex", alignItems: "baseline", marginBottom: 8 }}>
-            <b style={{ fontWeight: 560 }}>Recuperación de hoy</b>
-            {readinessExtra(null, h) > 0 && <span className="chip sig" style={{ marginLeft: "auto" }}>RIR +{readinessExtra(null, h)} sugerido</span>}
-          </div>
-          {h.charge != null || h.sleepH != null || h.rhr != null ? (
-            <div className="tiles four">
-              <div className="tile"><div className="n num">{h.charge ?? "–"}</div><div className="l">HybridCharge</div></div>
-              <div className="tile"><div className="n num">{h.sleepH ?? "–"}<small> h</small></div><div className="l">Sueño</div></div>
-              <div className="tile"><div className="n num">{h.rhr ?? "–"}</div><div className="l">FC reposo</div></div>
-              <div className="tile"><div className="n num">{h.hrv ?? "–"}</div><div className="l">VFC ms</div></div>
+      {hasH && (
+        <R i={3}>
+          <div className="panel">
+            <div className="panel-h"><span>Recuperación</span>{extra > 0 && <span className="chip sig">RIR +{extra}</span>}</div>
+            <div className="recov num">
+              {h.charge != null && <span><b>{h.charge}</b><small>Charge</small></span>}
+              {h.sleepH != null && <span><b>{h.sleepH}</b><small>h sueño</small></span>}
+              {h.rhr != null && <span><b>{h.rhr}</b><small>lpm reposo</small></span>}
+              {h.hrv != null && <span><b>{h.hrv}</b><small>ms VFC</small></span>}
             </div>
-          ) : (
-            <div className="lead">Sin datos de hoy. Anótalos en el check-in de la sesión: HybridCharge, sueño, FC en reposo y VFC.</div>
-          )}
-          {charges.some((c) => c != null) && <div style={{ marginTop: 10 }}><Spark data={charges} label="HybridCharge, 14 días" /></div>}
-        </div>
-      </R>
+          </div>
+        </R>
+      )}
 
       {lifts.length > 0 && (
         <R i={4}>
-          <div className="sec">Fuerza estimada</div>
-          <div className="lifts">
+          <div className="panel">
+            <div className="panel-h"><span>Fuerza estimada</span><span className="faint">{lifts[0].h.length} semanas</span></div>
             {lifts.map(({ e, h: wk }: any) => {
               const u = E.uOf(e.key), first = wk[0].best, last = wk[wk.length - 1].best;
               const pct = Math.round(((last - first) / first) * 100);
               return (
-                <button key={e.key} className="card lift press" onClick={() => { useUI.setState({ progressKey: e.key }); go("progreso"); }}>
-                  <span className="lname">{e.name}</span>
-                  <span className="lval num"><Num value={Math.round(E.toU(last, u) * 10) / 10} decimals={1} /><small> {u}</small></span>
+                <button key={e.key} className="liftrow press" onClick={() => { useUI.setState({ progressKey: e.key }); go("progreso"); }}>
+                  <span className="ln">{e.name}<small className={"num" + (pct < 0 ? " neg" : "")}>{pct >= 0 ? "+" : ""}{pct}%</small></span>
                   <Spark data={wk.map((p: any) => p.best)} label={`e1RM de ${e.name}`} />
-                  <span className={"ldelta num" + (pct < 0 ? " neg" : "")}>{pct >= 0 ? "+" : ""}{pct}% en {wk.length} semanas</span>
+                  <span className="lv num">{E.fmtU(Math.round(E.toU(last, u)), u)}<small> {u}</small></span>
                 </button>
               );
             })}
@@ -174,28 +149,28 @@ export function Home() {
 
       {note && (
         <R i={5}>
-          <button className="card pad press" style={{ width: "100%", textAlign: "left", display: "flex", gap: 12, alignItems: "flex-start", marginTop: 10 }} onClick={() => { useUI.setState({ reviewWeek: null }); go("semana"); }}>
-            <Icon n="note" />
-            <span style={{ flex: 1 }}><span className="eyebrow">Revisión de Claude · semana del {shortDate(note.mon)}</span><br /><b style={{ fontWeight: 560 }}>{note.n.headline || "Revisión lista"}</b></span>
-            <Icon n="chevR" />
+          <button className="noteline press" onClick={() => { useUI.setState({ reviewWeek: null }); go("semana"); }}>
+            <span className="nl-k">Claude</span>
+            <span className="nl-t">{note.n.headline || "Revisión lista"}</span>
+            <Icon n="chevR" size="sm" />
           </button>
         </R>
       )}
 
       <R i={6}>
-        <div className="quick">
-          <button className="card press" onClick={() => go("semana")}><Icon n="week" /><span>Semana</span></button>
-          <button className="card press" onClick={() => go("calendario")}><Icon n="cal" /><span>Calendario</span></button>
-          <button className="card press" onClick={() => go("plan")}><Icon n="list" /><span>Plan</span></button>
-          <button className="card press" onClick={() => lastSaved && useUI.setState({ summaryId: lastSaved.id })} disabled={!lastSaved}><Icon n="chart" /><span>Último resumen</span></button>
-        </div>
+        <nav className="footlinks" aria-label="Atajos">
+          <button className="press" onClick={() => go("semana")}>Semana</button>
+          <button className="press" onClick={() => go("calendario")}>Calendario</button>
+          <button className="press" onClick={() => go("plan")}>Plan</button>
+          <button className="press" onClick={() => lastSaved && useUI.setState({ summaryId: lastSaved.id })} disabled={!lastSaved}>Último resumen</button>
+        </nav>
       </R>
 
       <Sheet open={ach} onClose={() => setAch(false)} title="Logros">
         <h2>Nivel {m.lv.level} · {levelTitle(m.lv.level)}</h2>
         <div className="sub num">{m.xp.toLocaleString("en-US")} XP · {m.sessions} sesiones · {m.sets.toLocaleString("en-US")} series · {m.prs} récords</div>
         <div className="meter" style={{ marginBottom: 6 }}><i style={{ width: `${m.lv.pct * 100}%` }} /></div>
-        <div className="note" style={{ marginBottom: 14 }}>+10 XP por serie · +50 por sesión completa · +40 por récord · +100 por semana con 3 sesiones</div>
+        <div className="note" style={{ marginBottom: 14 }}>{(m.lv.need - m.lv.into).toLocaleString("en-US")} XP para el nivel {m.lv.level + 1}. +10 XP por serie · +50 por sesión completa · +40 por récord · +100 por semana con 3 sesiones.</div>
         <div className="achs">
           {m.achievements.map((a) => (
             <div key={a.id} className={"ach" + (a.date ? " got" : "")}>
@@ -210,15 +185,44 @@ export function Home() {
   );
 }
 
-function Ring({ pct, level }: { pct: number; level: number }) {
-  const r = 26, c = 2 * Math.PI * r;
+// Three concentric rings: this week's sessions (outer), the 6-week cycle (middle), the level (inner).
+const P2 = (r: number, deg: number) => { const a = ((deg - 90) * Math.PI) / 180; return [150 + r * Math.cos(a), 150 + r * Math.sin(a)]; };
+const arc = (r: number, a0: number, a1: number) => { const [x0, y0] = P2(r, a0), [x1, y1] = P2(r, a1); return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+const EASE = [0.23, 1, 0.32, 1] as const;
+function Dial({ weekDays, cycleWeek, deload, pct, label, children }: { weekDays: any[]; cycleWeek: number; deload: boolean; pct: number; label: string; children: any }) {
+  const seg = (n: number, i: number, gap: number) => { const w = 360 / n; return [i * w + gap / 2, (i + 1) * w - gap / 2]; };
   return (
-    <svg className="ring" viewBox="0 0 64 64" role="img" aria-label={`Nivel ${level}, ${Math.round(pct * 100)}%`}>
-      <circle cx="32" cy="32" r={r} fill="none" stroke="var(--surface-3)" strokeWidth="6" />
-      <motion.circle cx="32" cy="32" r={r} fill="none" stroke="var(--accent)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 32 32)"
-        strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - pct) }} transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1], delay: 0.2 }} />
-      <text x="32" y="37" textAnchor="middle" fontSize="17" fontWeight="600" fill="var(--ink)" style={{ fontVariantNumeric: "tabular-nums" }}>{level}</text>
-    </svg>
+    <div className="dial" role="img" aria-label={label}>
+      <svg viewBox="0 0 300 300" aria-hidden="true">
+        {weekDays.map((w, i) => {
+          const [a0, a1] = seg(weekDays.length, i, 10);
+          return (
+            <g key={w.id}>
+              <path d={arc(138, a0, a1)} className="trk" strokeWidth="10" />
+              {w.done && <motion.path d={arc(138, a0, a1)} stroke="var(--accent)" strokeWidth="10" fill="none" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.15 + i * 0.12, duration: 0.7, ease: EASE }} />}
+              {!w.done && w.next && <path d={arc(138, a0, a1)} stroke="var(--accent)" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="2 6" fill="none" strokeLinecap="round" />}
+              {(() => { const [x, y] = P2(138, (a0 + a1) / 2); return <text x={x} y={y + 4} textAnchor="middle" className={"seglab" + (w.done ? " on" : "")}>{w.id}</text>; })()}
+            </g>
+          );
+        })}
+        {Array.from({ length: 6 }, (_, i) => {
+          const [a0, a1] = seg(6, i, 6), wk = i + 1;
+          const col = wk === 6 ? "var(--signal)" : "var(--accent)";
+          const op = wk < cycleWeek ? 0.45 : wk === cycleWeek ? 1 : 0;
+          return (
+            <g key={i}>
+              <path d={arc(118, a0, a1)} className="trk" strokeWidth="4" />
+              {op > 0 && <motion.path d={arc(118, a0, a1)} stroke={col} strokeOpacity={op} strokeWidth="4" fill="none" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.5 + i * 0.06, duration: 0.5, ease: EASE }} />}
+            </g>
+          );
+        })}
+        <circle cx="150" cy="150" r="104" className="trk" strokeWidth="2" fill="none" />
+        <motion.circle cx="150" cy="150" r="104" stroke="var(--accent)" strokeWidth="2" fill="none" strokeLinecap="round" transform="rotate(-90 150 150)"
+          initial={{ pathLength: 0 }} animate={{ pathLength: Math.max(0.005, pct) }} transition={{ delay: 0.8, duration: 1, ease: EASE }} />
+        {deload && <circle cx="150" cy="150" r="96" fill="none" stroke="var(--signal)" strokeOpacity="0.25" strokeWidth="1" />}
+      </svg>
+      <motion.div className="dial-center" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1, duration: 0.5, ease: EASE }}>{children}</motion.div>
+    </div>
   );
 }
 
