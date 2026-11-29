@@ -8,17 +8,20 @@ import { CommandMenu } from "./components/CommandMenu";
 import { Today, useSession } from "./screens/Today";
 const Progress = lazy(() => import("./screens/Progress").then((m) => ({ default: m.Progress })));
 import { Week } from "./screens/Week";
-import { Library } from "./screens/Library";
+import { Library, TechniqueOverlay } from "./screens/Library";
+import { Home } from "./screens/Home";
+import { Calendar } from "./screens/Calendar";
+import { SessionSummary } from "./components/SessionSummary";
 import { Plan } from "./screens/Plan";
 import { Settings } from "./screens/Settings";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "inicio", label: "Inicio", icon: "home" },
   { id: "hoy", label: "Hoy", icon: "dumb" },
+  { id: "calendario", label: "Calendario", icon: "cal" },
   { id: "progreso", label: "Progreso", icon: "chart" },
-  { id: "semana", label: "Semana", icon: "week" },
   { id: "biblioteca", label: "Biblioteca", icon: "book" },
-  { id: "plan", label: "Plan", icon: "list" },
 ];
 
 export function App() {
@@ -42,7 +45,9 @@ export function App() {
       <div className="app">
         <Header vm={vm} />
         <main>
+          {tab === "inicio" && <Home />}
           {tab === "hoy" && <Today />}
+          {tab === "calendario" && <Calendar />}
           {tab === "progreso" && <Suspense fallback={<div className="empty">Cargando…</div>}><Progress /></Suspense>}
           {tab === "semana" && <Week />}
           {tab === "biblioteca" && <Library />}
@@ -54,7 +59,7 @@ export function App() {
         {tab === "hoy" && vm && <SaveBar vm={vm} />}
         <nav className="tabs" aria-label="Secciones">
           {TABS.map((t) => (
-            <button key={t.id} className="press" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
+            <button key={t.id} className="press" aria-current={tab === t.id || (t.id === "inicio" && (tab === "semana" || tab === "plan")) ? "page" : undefined} onClick={() => go(t.id)}>
               <Icon n={t.icon} />
               {t.label}
             </button>
@@ -63,6 +68,8 @@ export function App() {
       </div>
       <Toaster position="bottom-center" offset={tab === "hoy" ? 150 : 84} mobileOffset={tab === "hoy" ? 150 : 84} visibleToasts={3} gap={8} toastOptions={{ duration: 3200 }} />
       <CommandMenu />
+      <TechniqueOverlay />
+      <SessionSummary />
       <UpdatePrompt />
     </>
   );
@@ -81,7 +88,9 @@ function Header({ vm }: { vm: ReturnType<typeof useSession> }) {
   }, [live]);
 
   let eyebrow = "", title = "";
-  if (tab === "hoy" && vm) { eyebrow = longDate(vm.date); title = `${vm.day} · ${focusName(vm.dayP)}`; }
+  if (tab === "inicio") { const hr = new Date().getHours(); eyebrow = longDate(E.todayIso()); title = hr < 12 ? "Buenos días" : hr < 19 ? "Buenas tardes" : "Buenas noches"; }
+  else if (tab === "calendario") { eyebrow = "Sesiones, récords y recuperación"; title = "Calendario"; }
+  else if (tab === "hoy" && vm) { eyebrow = longDate(vm.date); title = `${vm.day} · ${focusName(vm.dayP)}`; }
   else if (tab === "hoy") { eyebrow = "Training Log"; title = "Hoy"; }
   else if (tab === "progreso") { eyebrow = "Fuerza y volumen"; title = "Progreso"; }
   else if (tab === "semana") { eyebrow = "Revisión y próximas cargas"; title = "Semana"; }

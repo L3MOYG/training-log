@@ -58,7 +58,7 @@ export function CommandMenu() {
               </Command.Item>
             ))}
             {all.map((ex: any) => (
-              <Command.Item key={"l" + ex.key} value={`tecnica biblioteca ${ex.name}`} onSelect={() => run(() => { useUI.setState({ libKey: ex.key }); go("biblioteca"); })}>
+              <Command.Item key={"l" + ex.key} value={`tecnica biblioteca ${ex.name}`} onSelect={() => run(() => useUI.setState({ techKey: ex.key }))}>
                 <Icon n="book" />{ex.name}<small>Técnica</small>
               </Command.Item>
             ))}

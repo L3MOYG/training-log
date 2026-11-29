@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useMotionValue, useTransform, animate } from "motion/react";
 import { NumberField } from "@base-ui/react/number-field";
 import { toast } from "sonner";
-import { E, S, useApp, type Entry } from "../lib/store";
+import { E, S, saveHealth, useApp, type Entry } from "../lib/store";
 import {
   addSet, buildEntry, currentDayDate, deleteSession, go, groupIdx, letterOf, livePR, logExs, removeSet, setDate, setDay,
   setExUnit, setField, setLoadAll, setReadiness, setVariant, toggleDone, toggleOpen, useUI,
@@ -41,7 +41,8 @@ export function Today() {
   const [prFlash, setPrFlash] = useState<{ i: number; t: number } | null>(null);
   if (!vm) return <EmptyPlan />;
   const { day, date, entry, dirty, saved, exs, recs, ph, dayP } = vm;
-  const extra = readinessExtra(entry.readiness);
+  const health = S.health?.[date];
+  const extra = readinessExtra(entry.readiness, health);
   const planDays = S.plan.days;
   const estMin = E.estMinutes(exs, recs);
   const ups = recs.filter((r: any) => r.status === "increase").length;
@@ -97,7 +98,7 @@ export function Today() {
       )}
       {ph.deload && <div className="alert" style={{ marginTop: 10 }}><span><b>Semana de descarga.</b> La mitad de las series con las mismas cargas, a 3–4 reps del fallo.</span></div>}
 
-      {saved && !dirty ? <Summary vm={vm} /> : prefs.readiness && !ph.deload && <Readiness entry={entry} done={vm.done > 0} />}
+      {saved && !dirty ? <Summary vm={vm} /> : prefs.readiness && !ph.deload && <Readiness entry={entry} done={vm.done > 0} date={date} />}
 
       <div className="sec">
         <span className="grow">{exs.length} ejercicios · {vm.total} series</span>
@@ -134,16 +135,28 @@ function EmptyPlan() {
 }
 
 /* ---------- arrival check-in: only suggests extra RIR ---------- */
-function Readiness({ entry, done }: { entry: Entry; done: boolean }) {
+function Readiness({ entry, done, date }: { entry: Entry; done: boolean; date: string }) {
   const r = entry.readiness || { sleep: 1, energy: 1, pain: 0 };
-  const extra = readinessExtra(entry.readiness);
+  const h = useApp((s) => s.health[date]) || {};
+  const extra = readinessExtra(entry.readiness, h);
   const [open, setOpen] = useState(!entry.readiness);
   const upd = (k: "sleep" | "energy" | "pain", v: 0 | 1 | 2) => setReadiness({ ...r, [k]: v } as any);
+  const num = (k: string, label: string, unit: string, step: number, min: number, max: number) => (
+    <label className="hfield" htmlFor={"h-" + k}>
+      <span>{label}</span>
+      <span className="hin">
+        <input id={"h-" + k} className="f num" type="number" inputMode="decimal" step={step} min={min} max={max} defaultValue={(h as any)[k] ?? ""} key={date + k + ((h as any)[k] ?? "")}
+          placeholder="–" onBlur={(e) => { const v = e.target.value === "" ? null : Math.max(min, Math.min(max, Number(e.target.value))); if (v !== ((h as any)[k] ?? null)) saveHealth(date, { [k]: v } as any); }} />
+        <small>{unit}</small>
+      </span>
+    </label>
+  );
   if (!open || done)
     return (
       <button className="chip press" style={{ marginTop: 10 }} onClick={() => setOpen(true)}>
         <Icon n="bolt" size="xs" />
-        {entry.readiness ? (extra ? `Check-in: RIR +${extra} sugerido` : "Check-in: todo en orden") : "¿Cómo llegas hoy?"}
+        {entry.readiness || h.charge != null ? (extra ? `Check-in: RIR +${extra} sugerido` : "Check-in: todo en orden") : "¿Cómo llegas hoy?"}
+        {h.charge != null ? <span className="num"> · Charge {h.charge}</span> : null}
       </button>
     );
   return (
@@ -154,7 +167,14 @@ function Readiness({ entry, done }: { entry: Entry; done: boolean }) {
         <div className="rrow"><span className="rq">Energía</span><Seg label="Energía" value={r.energy} onChange={(v) => upd("energy", v as any)} options={[{ v: 0, label: "Baja" }, { v: 1, label: "Normal" }, { v: 2, label: "Alta" }]} /></div>
         <div className="rrow"><span className="rq">Molestias</span><Seg label="Molestias" value={r.pain} onChange={(v) => upd("pain", v as any)} options={[{ v: 0, label: "Ninguna" }, { v: 1, label: "Leves" }, { v: 2, label: "Sí" }]} /></div>
       </div>
-      {entry.readiness && extra > 0 && (
+      <div className="rq" style={{ margin: "12px 0 6px" }}>Del reloj (opcional)</div>
+      <div className="hgrid">
+        {num("charge", "HybridCharge", "/100", 1, 0, 100)}
+        {num("sleepH", "Sueño", "h", 0.1, 0, 16)}
+        {num("rhr", "FC reposo", "lpm", 1, 25, 120)}
+        {num("hrv", "VFC", "ms", 1, 5, 250)}
+      </div>
+      {extra > 0 && (entry.readiness || h.charge != null || h.sleepH != null) && (
         <div className="rnote"><Icon n="info" size="sm" />Sugerencia: deja {extra} {extra === 1 ? "rep" : "reps"} más en reserva hoy. Las cargas no cambian.</div>
       )}
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
@@ -264,7 +284,7 @@ function ExerciseCard({ i, vm, extra, onToggle, pr }: { i: number; vm: SessionVM
               <div className="xact">
                 <button className="btn sm press" onClick={() => addSet(i)}><Icon n="plus" size="sm" />Serie</button>
                 {en.sets.length > 1 && <button className="btn sm press" onClick={() => removeSet(i)}><Icon n="minus" size="sm" />Quitar última</button>}
-                <button className="btn sm ghost press" style={{ marginLeft: "auto" }} onClick={() => { useUI.setState({ libKey: ex.key }); go("biblioteca"); }}><Icon n="book" size="sm" />Técnica</button>
+                <button className="btn sm ghost press" style={{ marginLeft: "auto" }} onClick={() => useUI.setState({ techKey: ex.key })}><Icon n="book" size="sm" />Técnica</button>
               </div>
               {ex.note ? <div className="note" style={{ marginTop: 8 }}>{ex.note}</div> : null}
             </div>
@@ -427,6 +447,7 @@ function Summary({ vm }: { vm: SessionVM }) {
       {prs.length > 0 && <><h3 className="h">Récords</h3><ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>{prs.map((p) => <li key={p}>{p}</li>)}</ul></>}
       {dur == null && <div className="note" style={{ marginTop: 8 }}>La duración corre desde la primera serie marcada hasta guardar.</div>}
       <div className="xact" style={{ marginTop: 12 }}>
+        <button className="btn sm primary press" onClick={() => useUI.setState({ summaryId: s.id })}><Icon n="chart" size="sm" />Ver resumen</button>
         {!ask ? <button className="btn sm press" onClick={() => setAsk(true)}><Icon n="trash" size="sm" />Borrar sesión</button> : (
           <><span className="lead" style={{ alignSelf: "center" }}>¿Borrar esta sesión?</span>
             <button className="btn sm danger press" onClick={async () => { await deleteSession(); toast("Sesión borrada"); }}>Borrar</button>

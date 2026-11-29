@@ -2,12 +2,15 @@ import { create } from "zustand";
 import { createEngine } from "../engine/core.js";
 import { docs, meta, type Doc } from "./db";
 import { deleteDoc, ghMessage, listTree, readBlob, repoInfo, writeDoc, type GH } from "./github";
+import { applyColors } from "./color";
 
 // The engine reads this object live. Keep it in step with the store (applyDocs does).
 export const S: any = { plan: null, sessions: [], settings: {}, notes: {}, unit: "kg" };
 export const E: any = createEngine(S);
 
-export type Accent = "indigo" | "azul" | "teal" | "ciruela" | "grafito";
+export type Accent = "indigo" | "azul" | "teal" | "ciruela" | "grafito" | "custom";
+export type Colors = { accent: string; signal: string; tint: string | null; fit: boolean };
+export const DEFAULT_COLORS: Colors = { accent: "#6366F1", signal: "#D97706", tint: null, fit: true };
 export type Prefs = {
   theme: "system" | "light" | "dark";
   accent: Accent;
@@ -18,17 +21,20 @@ export type Prefs = {
   readiness: boolean;
   wake: boolean;
   haptics: boolean;
+  colors: Colors; // used when accent is "custom" (accent, signal) and for the neutral tint
   gh?: GH;
 };
 export const DEFAULT_PREFS: Prefs = {
   theme: "system", accent: "indigo", density: "comoda", big: false,
-  rir: true, warmup: true, readiness: true, wake: true, haptics: true,
+  rir: true, warmup: true, readiness: true, wake: true, haptics: true, colors: DEFAULT_COLORS,
 };
 
 export type SetRow = { w: number | ""; r: number | string; done: boolean; rir?: number | null };
 export type EntryEx = { key: string; name: string; sets: SetRow[] };
 export type Readiness = { sleep: 0 | 1 | 2; energy: 0 | 1 | 2; pain: 0 | 1 | 2 };
 export type Entry = { id: string; startedAt: string | null; entries: EntryEx[]; readiness?: Readiness | null };
+// One day of recovery data: typed in the check-in or written by a future Health Connect bridge.
+export type Health = { charge?: number | null; sleepH?: number | null; rhr?: number | null; hrv?: number | null; source?: string; updatedAt?: string };
 
 export type SyncState = { status: "off" | "idle" | "syncing" | "ok" | "error" | "offline"; at?: number; msg?: string; pending: number };
 
@@ -39,13 +45,14 @@ type Store = {
   settings: any;
   sessions: any[];
   notes: Record<string, any>;
+  health: Record<string, Health>;
   prefs: Prefs;
   drafts: Record<string, Entry>;
   sync: SyncState;
 };
 
 export const useApp = create<Store>(() => ({
-  ready: false, rev: 0, plan: null, settings: {}, sessions: [], notes: {},
+  ready: false, rev: 0, plan: null, settings: {}, sessions: [], notes: {}, health: {},
   prefs: DEFAULT_PREFS, drafts: {}, sync: { status: "off", pending: 0 },
 }));
 const set = useApp.setState;
@@ -56,19 +63,20 @@ let DOCS = new Map<string, Doc>();
 
 function applyDocs() {
   let plan = null, settings: any = {};
-  const sessions: any[] = [], notes: Record<string, any> = {};
+  const sessions: any[] = [], notes: Record<string, any> = {}, health: Record<string, Health> = {};
   for (const d of DOCS.values()) {
     if (d.deleted) continue;
     if (d.path === "plan") plan = d.data;
     else if (d.path === "settings") settings = d.data || {};
     else if (d.path.startsWith("sessions/")) sessions.push({ id: d.path.slice(9), ...d.data });
     else if (d.path.startsWith("notes/") && d.data && typeof d.data === "object") notes[d.path.slice(6)] = d.data;
+    else if (d.path.startsWith("health/") && d.data && typeof d.data === "object") health[d.path.slice(7)] = d.data;
   }
   sessions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1));
-  S.plan = plan; S.settings = settings; S.sessions = sessions; S.notes = notes;
+  S.plan = plan; S.settings = settings; S.sessions = sessions; S.notes = notes; S.health = health;
   S.unit = settings.unit === "lb" ? "lb" : "kg";
   const pending = [...DOCS.values()].filter((d) => d.dirty).length;
-  set((s) => ({ plan, settings, sessions, notes, rev: s.rev + 1, sync: { ...s.sync, pending } }));
+  set((s) => ({ plan, settings, sessions, notes, health, rev: s.rev + 1, sync: { ...s.sync, pending } }));
 }
 
 export async function saveDoc(path: string, data: any) {
@@ -109,8 +117,16 @@ export function applyPrefs(p: Prefs) {
   r.dataset.accent = p.accent;
   r.dataset.density = p.density;
   r.dataset.big = p.big ? "1" : "0";
+  applyColors(p, dark);
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute("content", dark ? "#0D0D13" : "#F5F5F9");
+  if (tc) tc.setAttribute("content", getComputedStyle(r).getPropertyValue("--bg").trim() || (dark ? "#0D0D13" : "#F5F5F9"));
+}
+
+export async function saveHealth(date: string, patch: Partial<Health>) {
+  const cur = get().health[date] || {};
+  const next: any = { ...cur, ...patch, source: cur.source && cur.source !== "manual" ? cur.source : "manual", updatedAt: new Date().toISOString() };
+  Object.keys(next).forEach((k) => (next[k] === "" || next[k] == null || Number.isNaN(next[k])) && delete next[k]);
+  await saveDoc("health/" + date, next);
 }
 
 let draftTimer: any = null;
@@ -123,11 +139,11 @@ export function setDraft(id: string, entry: Entry | null) {
 }
 
 /* ---------- import / export ---------- */
-export type Bundle = { app?: string; exportedAt?: string; plan: any; settings?: any; sessions: any[]; notes?: Record<string, any> };
+export type Bundle = { app?: string; exportedAt?: string; plan: any; settings?: any; sessions: any[]; notes?: Record<string, any>; health?: Record<string, Health> };
 
 export function exportBundle(): Bundle {
-  const { plan, settings, sessions, notes } = get();
-  return { app: "training-log", exportedAt: new Date().toISOString(), plan, settings, sessions: sessions.map(({ id, ...rest }) => ({ id, ...rest })), notes };
+  const { plan, settings, sessions, notes, health } = get();
+  return { app: "training-log", exportedAt: new Date().toISOString(), plan, settings, sessions: sessions.map(({ id, ...rest }) => ({ id, ...rest })), notes, health };
 }
 
 export async function importBundle(b: Bundle) {
@@ -147,6 +163,7 @@ export async function importBundle(b: Bundle) {
     await put(`sessions/${sid}`, rest);
   }
   for (const [mon, n] of Object.entries(b.notes || {})) await put(`notes/${mon}`, n);
+  for (const [day, h] of Object.entries(b.health || {})) await put(`health/${day}`, h);
   applyDocs();
   scheduleSync();
 }
@@ -210,7 +227,8 @@ export async function syncNow(force = false) {
 
 /* ---------- boot ---------- */
 export async function init(seed?: Bundle | null) {
-  const prefs = { ...DEFAULT_PREFS, ...((await meta.get<Prefs>("prefs")) || {}) };
+  const saved = (await meta.get<Prefs>("prefs")) || ({} as Partial<Prefs>);
+  const prefs = { ...DEFAULT_PREFS, ...saved, colors: { ...DEFAULT_COLORS, ...(saved.colors || {}) } };
   const drafts = (await meta.get<Record<string, Entry>>("drafts")) || {};
   applyPrefs(prefs);
   set({ prefs, drafts });

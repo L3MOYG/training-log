@@ -2,26 +2,30 @@
 // Ported from Training Log v10 (buildEntry, toggleDone, saveSession, setVariant, setExUnit, nextSet, livePR).
 import { create } from "zustand";
 import { E, S, removeDoc, saveDoc, saveSettings, setDraft, useApp, type Entry, type Readiness } from "./store";
+import { computeSummary } from "./summary";
 
-export type Tab = "hoy" | "progreso" | "semana" | "biblioteca" | "plan" | "ajustes";
+export type Tab = "inicio" | "hoy" | "calendario" | "progreso" | "semana" | "biblioteca" | "plan" | "ajustes";
 type UI = {
   tab: Tab;
   day: string | null;
   date: string | null;
   open: number[]; // expanded exercise indices in Hoy
   progressKey: string | null;
-  libKey: string | null; // exercise open in the Library
+  libKey: string | null; // exercise open in the Library (tab)
+  techKey: string | null; // technique sheet opened over Hoy: closing it leaves you on the same exercise
+  summaryId: string | null; // session whose summary sheet is open
+  calMonth: string | null; // "YYYY-MM" shown in the calendar
   palette: boolean;
   why: number | null; // exercise index whose "why" sheet is open
   reviewWeek: string | null;
 };
-const TABS: Tab[] = ["hoy", "progreso", "semana", "biblioteca", "plan", "ajustes"];
+const TABS: Tab[] = ["inicio", "hoy", "calendario", "progreso", "semana", "biblioteca", "plan", "ajustes"];
 const hashTab = (): Tab => {
   const h = location.hash.replace("#", "") as Tab;
-  return TABS.includes(h) ? h : "hoy";
+  return TABS.includes(h) ? h : "inicio";
 };
 export const useUI = create<UI>(() => ({
-  tab: hashTab(), day: null, date: null, open: [], progressKey: null, libKey: null, palette: false, why: null, reviewWeek: null,
+  tab: hashTab(), day: null, date: null, open: [], progressKey: null, libKey: null, techKey: null, summaryId: null, calMonth: null, palette: false, why: null, reviewWeek: null,
 }));
 export function go(tab: Tab) {
   useUI.setState({ tab });
@@ -280,9 +284,10 @@ export async function saveSession(): Promise<string | null> {
     ["startedAt", "finishedAt", "durationMin"].forEach((k) => { if (prior[k] != null) doc[k] = prior[k]; });
     if (!doc.durationMin && priorDur) doc.durationMin = priorDur;
   }
+  try { doc.summary = computeSummary(entry.id, doc); } catch (e) { console.warn("summary", e); }
   await saveDoc("sessions/" + entry.id, doc);
   setDraft(entry.id, null);
-  useUI.setState({ open: [] });
+  useUI.setState({ open: [], summaryId: entry.id });
   const vs: any = {};
   dayP.exercises.forEach((pex: any, k: number) => { if (E.hasVar(pex)) vs[pex.key] = entries[k].key; });
   if (Object.keys(vs).length) await saveSettings({ variants: { ...(S.settings.variants || {}), ...vs } });
@@ -294,4 +299,9 @@ export async function deleteSession() {
   const id = sid(date, day);
   setDraft(id, null);
   await removeDoc("sessions/" + id);
+}
+
+export function openSession(day: string, date: string) {
+  useUI.setState({ day, date, open: [], why: null });
+  go("hoy");
 }

@@ -53,7 +53,7 @@ export async function listTree(gh: GH, branch: string): Promise<Map<string, stri
   try {
     const t = await api(gh, `/git/trees/${encodeURIComponent(branch)}?recursive=1`);
     for (const e of t.tree || []) {
-      if (e.type === "blob" && /^(plan|settings|sessions\/[^/]+|notes\/[^/]+)\.json$/.test(e.path)) out.set(e.path.replace(/\.json$/, ""), e.sha);
+      if (e.type === "blob" && /^(plan|settings|(sessions|notes|health)\/[^/]+)\.json$/.test(e.path)) out.set(e.path.replace(/\.json$/, ""), e.sha);
     }
   } catch (e) {
     if (e instanceof GhError && (e.status === 404 || e.status === 409)) return out; // empty repository

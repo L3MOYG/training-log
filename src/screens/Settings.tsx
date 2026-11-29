@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { go } from "../lib/session";
 import { exportBundle, importBundle, saveSettings, setPrefs, syncNow, useApp, type Accent } from "../lib/store";
 import { repoInfo, ghMessage } from "../lib/github";
 import { Icon, Seg, Switch } from "../components/ui";
+import { ColorPicker } from "../components/ColorPicker";
 
 const ACCENTS: [Accent, string, string, string][] = [
   ["indigo", "Indigo", "#4338CA", "#8C8EF7"], ["azul", "Azul", "#1D4ED8", "#7AA7FF"], ["teal", "Verde azulado", "#0F766E", "#4FD1C5"],
@@ -70,10 +72,22 @@ export function Settings() {
         <div className="set-row"><div className="lb">Acento</div>
           <div className="sw" role="group" aria-label="Color de acento">
             {ACCENTS.map(([k, label, l, d]) => <button key={k} className="press" aria-label={label} aria-pressed={prefs.accent === k} style={{ background: dark ? d : l }} onClick={() => setPrefs({ accent: k })} />)}
+            <button className="press rgbsw" aria-label="Color personalizado (RGB)" aria-pressed={prefs.accent === "custom"} style={{ background: prefs.accent === "custom" ? prefs.colors.accent : undefined }} onClick={() => setPrefs({ accent: "custom" })} />
           </div>
         </div>
         <div className="set-row"><div className="lb">Densidad<small>Alto de cada serie</small></div><div style={{ width: 170 }}><Seg label="Densidad" value={prefs.density} onChange={(v) => setPrefs({ density: v })} options={[{ v: "comoda", label: "Cómoda" }, { v: "compacta", label: "Compacta" }]} /></div></div>
         <div className="set-row"><div className="lb">Cifras grandes<small>Carga en 52 px</small></div><Switch checked={prefs.big} onChange={(v) => setPrefs({ big: v })} label="Cifras grandes" /></div>
+      </div>
+
+      <div className="sec">Color personalizado</div>
+      <div className="card pad">
+        <div className="lead" style={{ marginBottom: 10 }}>Cualquier color en RGB o hex. {prefs.accent === "custom" ? "En uso como acento." : "Toca el último círculo de Acento para usarlo."}</div>
+        <ColorPicker id="c-accent" label="Acento" value={prefs.colors.accent} fit={prefs.colors.fit} tint={prefs.colors.tint} hint="Botones, series hechas, gráficas" onChange={(hex) => setPrefs({ accent: "custom", colors: { ...prefs.colors, accent: hex } })} />
+        <ColorPicker id="c-signal" label="Señal" value={prefs.colors.signal} fit={prefs.colors.fit} tint={prefs.colors.tint} hint="Bajar carga, descarga, avisos" onChange={(hex) => setPrefs({ accent: "custom", colors: { ...prefs.colors, signal: hex } })} />
+        <div className="set-row" style={{ padding: "8px 0" }}><div className="lb">Teñir fondos y grises<small>Los neutros toman el tono de este color, con saturación baja</small></div><Switch checked={!!prefs.colors.tint} onChange={(v) => setPrefs({ colors: { ...prefs.colors, tint: v ? prefs.colors.tint || prefs.colors.accent : null } })} label="Teñir neutros" /></div>
+        {prefs.colors.tint && <ColorPicker id="c-tint" label="Tono de los neutros" value={prefs.colors.tint} fit={false} tint={null} onChange={(hex) => setPrefs({ colors: { ...prefs.colors, tint: hex } })} />}
+        <div className="set-row" style={{ padding: "8px 0" }}><div className="lb">Ajustar contraste automáticamente<small>Aclara u oscurece el color en cada tema hasta 4.5:1 para que el texto se lea</small></div><Switch checked={prefs.colors.fit} onChange={(v) => setPrefs({ colors: { ...prefs.colors, fit: v } })} label="Ajustar contraste" /></div>
+        <div className="xact"><button className="btn sm press" onClick={() => setPrefs({ accent: "indigo", colors: { accent: "#6366F1", signal: "#D97706", tint: null, fit: true } })}>Restablecer colores</button></div>
       </div>
 
       <div className="sec">Entrenamiento</div>
@@ -119,6 +133,8 @@ export function Settings() {
 
       <div className="sec">App</div>
       <div className="card">
+        <button className="list-row press" onClick={() => go("plan")}><Icon n="list" /><span className="lb">Plan de entrenamiento<small>Ejercicios, series, rangos, orden y peso corporal</small></span><Icon n="chevR" /></button>
+        <button className="list-row press" onClick={() => go("semana")}><Icon n="week" /><span className="lb">Revisión semanal<small>Nota de Claude, series por músculo y cargas siguientes</small></span><Icon n="chevR" /></button>
         {canInstall && <button className="list-row press" onClick={async () => { await deferred?.prompt(); deferred = null; setCanInstall(false); }}><Icon n="download" /><span className="lb">Instalar en este teléfono<small>Se agrega al cajón de apps como una app nativa</small></span></button>}
         <div className="list-row"><span className="lb">Versión<small>v11 · compilada {__BUILD__.replace("T", " ")}</small></span><span className="v">{__PREVIEW__ ? "Vista previa" : "PWA"}</span></div>
       </div>

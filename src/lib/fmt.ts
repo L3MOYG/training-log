@@ -31,9 +31,15 @@ export function repsTxt(rec: any) {
 }
 
 // Extra reps in reserve suggested by the arrival check-in. It never changes loads.
-export function readinessExtra(r?: { sleep: number; energy: number; pain: number } | null) {
-  if (!r) return 0;
-  const x = (r.sleep === 0 ? 1 : 0) + (r.energy === 0 ? 1 : 0) + (r.pain === 1 ? 1 : r.pain === 2 ? 2 : 0);
+export function readinessExtra(r?: { sleep: number; energy: number; pain: number } | null, h?: { charge?: number | null; sleepH?: number | null } | null) {
+  let x = 0;
+  if (r) x += (r.sleep === 0 ? 1 : 0) + (r.energy === 0 ? 1 : 0) + (r.pain === 1 ? 1 : r.pain === 2 ? 2 : 0);
+  if (h) {
+    const c = Number(h.charge);
+    if (h.charge != null && isFinite(c)) x += c < 25 ? 2 : c < 40 ? 1 : 0;
+    const sl = Number(h.sleepH);
+    if (h.sleepH != null && isFinite(sl) && sl < 5.5 && !(r && r.sleep === 0)) x += 1;
+  }
   return Math.min(2, x);
 }
 export function rirPlus(rir: string, extra: number) {

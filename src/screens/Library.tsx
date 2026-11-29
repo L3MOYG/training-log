@@ -56,7 +56,7 @@ export function Library() {
           {list.map((e: any) => <LibCard key={e.key} e={e} onOpen={() => useUI.setState({ libKey: e.key })} />)}
         </div>
       ) : <div className="empty">Ningún ejercicio coincide con estos filtros.</div>}
-      <Detail k={openKey} list={list} />
+      <Detail k={openKey} list={list} onClose={() => useUI.setState({ libKey: null })} onNav={(k) => useUI.setState({ libKey: k })} />
     </div>
   );
 }
@@ -95,12 +95,12 @@ function phaseAt(p: any, time: number) {
   return { label: "", k: 0, dur: 0 };
 }
 
-function Detail({ k, list }: { k: string | null; list: any[] }) {
+export function Detail({ k, list, onClose, onNav }: { k: string | null; list: any[]; onClose: () => void; onNav?: (key: string) => void }) {
   const e = k ? EXERCISES.find((x: any) => x.key === k) : null;
   const [playing, setPlaying] = useState(true);
   const [slow, setSlow] = useState(false);
   const phRef = useRef<HTMLSpanElement>(null), barRef = useRef<HTMLElement>(null);
-  const close = () => useUI.setState({ libKey: null });
+  const close = onClose;
   const i = e ? list.findIndex((x) => x.key === e.key) : -1;
   const pose = e ? RIG.POSES[e.key] : null;
   const onPhase = (clock: number) => {
@@ -133,7 +133,7 @@ function Detail({ k, list }: { k: string | null; list: any[] }) {
             <div className="d">Tus datos</div>
             <div className="s num">{E.isBW(E.allExercises().find((x: any) => x.key === pk) || {}) ? `${R.reps} reps` : `${E.fmtW(R.e1, u)} ${u}`}</div>
             <div className="n">mejor marca · {h.length} sesiones</div>
-            <button className="lnk" onClick={() => { useUI.setState({ progressKey: pk, libKey: null }); go("progreso"); }}>Ver progreso <Icon n="chevR" size="xs" /></button>
+            <button className="lnk" onClick={() => { useUI.setState({ progressKey: pk, libKey: null, techKey: null }); go("progreso"); }}>Ver progreso <Icon n="chevR" size="xs" /></button>
           </div>
         )}
       </div>
@@ -149,8 +149,8 @@ function Detail({ k, list }: { k: string | null; list: any[] }) {
               {e.variant && <div className="lead">{e.variant}</div>}
               <div className="m lead" style={{ display: "flex", gap: 10, marginTop: 4, alignItems: "center" }}><GroupIcon g={e.group} />{GROUP_ES[e.group]} · {TYPE_ES[e.type]}</div>
             </div>
-            <button className="iconbtn press" aria-label="Anterior" disabled={i <= 0} onClick={() => useUI.setState({ libKey: list[i - 1].key })}><Icon n="chevL" /></button>
-            <button className="iconbtn press" aria-label="Siguiente" disabled={i < 0 || i >= list.length - 1} onClick={() => useUI.setState({ libKey: list[i + 1].key })}><Icon n="chevR" /></button>
+            {onNav && <button className="iconbtn press" aria-label="Anterior" disabled={i <= 0} onClick={() => onNav?.(list[i - 1].key)}><Icon n="chevL" /></button>}
+            {onNav && <button className="iconbtn press" aria-label="Siguiente" disabled={i < 0 || i >= list.length - 1} onClick={() => onNav?.(list[i + 1].key)}><Icon n="chevR" /></button>}
           </div>
           <div className="bigfig" data-base-ui-swipe-ignore="">
             <Figure k={e.key} animate playing={playing} speed={slow ? 0.5 : 1} fit="stage" onPhase={onPhase} />
@@ -173,4 +173,11 @@ function Detail({ k, list }: { k: string | null; list: any[] }) {
       )}
     </Sheet>
   );
+}
+
+// Technique sheet opened from Hoy (or search) on top of the current screen.
+export function TechniqueOverlay() {
+  const k = useUI((s) => s.techKey);
+  const key = k ? libEntry(k)?.key || null : null;
+  return <Detail k={key} list={[]} onClose={() => useUI.setState({ techKey: null })} />;
 }
