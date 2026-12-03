@@ -34,7 +34,7 @@ export function computeSummary(id: string, doc: any): Summary {
   const after = [{ id, ...doc }, ...others].sort((a: any, b: any) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const E2: any = createEngine({ plan: S.plan, sessions: after, settings: S.settings, notes: S.notes, unit: S.unit });
   const dayP = E.planDay(day);
-  const nextDate = E.addDays(date, 7);
+  const nextDate = E.scheduledDate(day, E.addDays(E.mondayIso(date), 7)); // next week's slot, as planned
   const planned = dayP ? sum(dayP.exercises.map((e: any) => Number(e.sets) || 0)) : 0;
   const prev = E.lastSameDay(date, day);
   const exercises: ExResult[] = [];

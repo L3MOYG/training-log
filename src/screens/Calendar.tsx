@@ -2,7 +2,7 @@ import { useState } from "react";
 import { E, S, useApp } from "../lib/store";
 import { buildEntry, logExs, openSession, useUI } from "../lib/session";
 import { momentum } from "../lib/momentum";
-import { dayName, focusName, loadTxt, repsTxt, shortDate, statusClass, statusLabel } from "../lib/fmt";
+import { dayName, wdName, focusName, loadTxt, repsTxt, shortDate, statusClass, statusLabel } from "../lib/fmt";
 import { Icon, Sheet } from "../components/ui";
 
 const WD = ["L", "M", "M", "J", "V", "S", "D"];
@@ -27,7 +27,7 @@ export function Calendar() {
   }
   const byDate: Record<string, any> = {};
   S.sessions.forEach((s: any) => (byDate[s.date] = s));
-  const plannedOn = (date: string) => date > today ? S.plan.days.find((d: any) => E.DAY_WEEKDAY[d.label] === E.parseIso(date).getDay()) : null;
+  const plannedOn = (date: string) => (date >= today ? E.dayOn(date) : null);
   const inMonth = S.sessions.filter((s: any) => s.date.startsWith(ym));
   const vol = inMonth.reduce((a: number, s: any) => a + (s.totals?.volume || 0), 0);
   const sets = inMonth.reduce((a: number, s: any) => a + (s.totals?.sets || 0), 0);
@@ -110,7 +110,7 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
   if (!date) return <Sheet open={false} onClose={onClose} title="Día">{null}</Sheet>;
   const s = S.sessions.find((x: any) => x.date === date);
   const today = E.todayIso();
-  const p = !s ? S.plan.days.find((d: any) => E.DAY_WEEKDAY[d.label] === E.parseIso(date).getDay()) : null;
+  const p = !s ? E.dayOn(date) : null;
   const h = health[date];
   const m = momentum();
   const ph = E.phaseOf(E.mondayIso(date));
@@ -119,7 +119,7 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
     const d = E.planDay(s.day), x = m.perSession[s.id];
     body = (
       <>
-        <h2>{dayName(d)} {shortDate(s.date)} · {s.day} {focusName(d)}</h2>
+        <h2>{wdName(s.date)} {shortDate(s.date)} · {s.day} {focusName(d)}</h2>
         <div className="sub">Semana {ph.week} de 6 · {ph.name}{x ? ` · +${x.total} XP` : ""}</div>
         <div className="tiles">
           <div className="tile"><div className="n num">{s.totals?.sets}</div><div className="l">Series</div></div>
@@ -148,7 +148,7 @@ function DaySheet({ date, onClose }: { date: string | null; onClose: () => void 
     const exs = b ? logExs(p.id, b.entry) : [];
     body = (
       <>
-        <h2>{dayName(p)} {shortDate(date)} · toca {p.id} {focusName(p)}</h2>
+        <h2>{wdName(date)} {shortDate(date)} · toca {p.id} {focusName(p)}</h2>
         <div className="sub">Semana {ph.week} de 6 · {ph.name} · cargas calculadas con tu historial de hoy</div>
         <div className="card">
           {exs.map((ex: any) => { const r = E.recommend(ex, p.id, date); return (

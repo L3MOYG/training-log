@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { E, S, useApp } from "../lib/store";
-import { buildEntry, go, logExs, openSession, useUI } from "../lib/session";
+import { buildEntry, go, logExs, makeupPlan, moveSlots, openSession, useUI } from "../lib/session";
+import { toast } from "sonner";
 import { momentum, levelTitle } from "../lib/momentum";
-import { dayName, focusName, loadTxt, readinessExtra, shortDate } from "../lib/fmt";
-import { Icon, Num, Sheet } from "../components/ui";
+import { dayName, focusName, wdName, loadTxt, readinessExtra, shortDate } from "../lib/fmt";
+import { Icon, Num, Sheet, haptic } from "../components/ui";
 
 const WD = ["L", "M", "M", "J", "V", "S", "D"];
 const R = ({ i, children }: { i: number; children: any }) => (
@@ -32,25 +33,21 @@ export function Home() {
   const m = momentum();
   const ph = E.phaseOf(mon);
 
-  // next session: today if it is a training day not yet saved, else the nearest upcoming one
-  const order = S.plan.days.map((d: any) => ({ d, date: E.nextDateFor(d.id) })).sort((a: any, b: any) => (a.date < b.date ? -1 : 1));
-  const todayDay = S.plan.days.find((d: any) => E.nearestDateFor(d.id) === today && E.DAY_WEEKDAY[d.label] === new Date().getDay());
-  const savedToday = todayDay ? S.sessions.find((s: any) => s.id === `${today}_${todayDay.id}`) : null;
-  const next = todayDay && !savedToday ? { d: todayDay, date: today } : order.find((o: any) => o.date > today) || order[0];
+  // This week's schedule (moves included). Next session: today's pending one, else the next pending one.
+  const sched = E.weekSchedule(mon);
+  const todaySlot = sched.find((x: any) => x.date === today && !x.session);
+  const savedToday = S.sessions.find((s: any) => s.date === today) || null;
+  const upcoming = sched.find((x: any) => !x.session && x.date > today);
+  const nextWeek = !upcoming ? E.weekSchedule(E.addDays(mon, 7))[0] : null;
+  const nx = todaySlot || upcoming || nextWeek;
+  const next = { d: nx.d, date: nx.date, moved: !!nx.moved, planned: nx.planned };
+  const missed = !todaySlot && !savedToday ? sched.find((x: any) => !x.session && x.date < today) : null;
   const b = buildEntry(next.d.id, next.date);
   const exs = b ? logExs(next.d.id, b.entry) : [];
   const recs = exs.map((ex: any) => E.recommend(ex, next.d.id, next.date));
   const ups = recs.filter((r: any) => r.status === "increase").length;
   const draft = drafts[`${next.date}_${next.d.id}`];
   const doneSets = draft ? draft.entries.reduce((a: number, e: any) => a + e.sets.filter((x: any) => x.done).length, 0) : 0;
-
-  // the week at a glance
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const date = E.addDays(mon, i);
-    const s = S.sessions.find((x: any) => x.date === date);
-    const planned = S.plan.days.find((d: any) => E.DAY_WEEKDAY[d.label] === E.parseIso(date).getDay());
-    return { date, s, planned, isToday: date === today };
-  });
 
   const h = health[today] || {};
   const hasH = h.charge != null || h.sleepH != null || h.rhr != null || h.hrv != null;
@@ -63,15 +60,15 @@ export function Home() {
 
   // ring data: this week's three sessions, the six-week cycle, and the level
   const weekDays = S.plan.days.map((d: any) => {
-    const date = week.find((w) => w.planned?.id === d.id)?.date || E.addDays(mon, (E.DAY_WEEKDAY[d.label] + 6) % 7);
-    return { id: d.id, done: !!S.sessions.find((x: any) => x.date >= mon && x.date <= E.addDays(mon, 6) && x.day === d.id), next: next.d.id === d.id && next.date <= E.addDays(mon, 6), date };
+    const x = sched.find((y: any) => y.day === d.id);
+    return { id: d.id, done: !!x?.session, next: next.d.id === d.id && next.date <= E.addDays(mon, 6), date: x?.date };
   });
   const daysTo = Math.round((E.parseIso(next.date) - E.parseIso(today)) / 86400000);
   const isToday = next.date === today && !savedToday;
   const eyebrow = savedToday ? "Hoy · completada" : isToday ? (doneSets ? "Hoy · en curso" : "Hoy toca") : "Próxima sesión";
   const sub = savedToday
     ? `${savedToday.totals?.sets} series · ${Math.round(E.toU(savedToday.totals?.volume || 0)).toLocaleString("en-US")} ${S.unit}`
-    : `${focusName(next.d)} · ${isToday ? "≈" + E.hm(E.estMinutes(exs, recs)) : daysTo === 1 ? "mañana" : `${dayName(next.d).toLowerCase()} ${E.parseIso(next.date).getDate()}`}`;
+    : `${focusName(next.d)} · ${isToday ? "≈" + E.hm(E.estMinutes(exs, recs)) : daysTo === 1 ? "mañana" : `${wdName(next.date).toLowerCase()} ${E.parseIso(next.date).getDate()}`}${next.moved && !isToday ? " · movida" : ""}`;
   const extra = readinessExtra(null, h);
 
   return (
@@ -104,6 +101,18 @@ export function Home() {
             </button>
           )}
         </div>
+        {missed && (
+          <div className="makeup">
+            <span><b>{missed.day} · {focusName(missed.d)}</b> quedó pendiente del {wdName(missed.date).toLowerCase()}</span>
+            <button className="btn pill press" onClick={() => {
+              const plan = makeupPlan(missed.day);
+              moveSlots(mon, plan);
+              haptic(10);
+              const rest = Object.entries(plan).filter(([k]) => k !== missed.day).map(([k, v]) => `${k} pasa al ${wdName(v).toLowerCase()} ${E.parseIso(v).getDate()}`);
+              toast(`${missed.day} hoy`, { description: [...rest, "El plan no cambia"].join(" · ") });
+            }}>Hacerla hoy</button>
+          </div>
+        )}
       </R>
 
       <R i={2}>
@@ -161,6 +170,7 @@ export function Home() {
         <nav className="footlinks" aria-label="Atajos">
           <button className="press" onClick={() => go("semana")}>Semana</button>
           <button className="press" onClick={() => go("calendario")}>Calendario</button>
+          <button className="press" onClick={() => useUI.setState({ sched: true })}>Reprogramar</button>
           <button className="press" onClick={() => go("plan")}>Plan</button>
           <button className="press" onClick={() => lastSaved && useUI.setState({ summaryId: lastSaved.id })} disabled={!lastSaved}>Último resumen</button>
         </nav>

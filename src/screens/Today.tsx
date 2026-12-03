@@ -7,7 +7,7 @@ import {
   addSet, buildEntry, currentDayDate, deleteSession, go, groupIdx, letterOf, livePR, logExs, removeSet, setDate, setDay,
   setExUnit, setField, setLoadAll, setReadiness, setVariant, toggleDone, toggleOpen, useUI,
 } from "../lib/session";
-import { BARBELL, dayName, focusName, loadTxt, platesPerSide, readinessExtra, repsTxt, rirPlus, shortDate, statusClass, statusLabel, warmup } from "../lib/fmt";
+import { BARBELL, dayName, wdName, focusName, loadTxt, platesPerSide, readinessExtra, repsTxt, rirPlus, shortDate, statusClass, statusLabel, warmup } from "../lib/fmt";
 import { Figure, Icon, Num, Seg, Sheet, haptic } from "../components/ui";
 
 /* ---------- the session view model, shared with the save bar ---------- */
@@ -47,6 +47,7 @@ export function Today() {
   const estMin = E.estMinutes(exs, recs);
   const ups = recs.filter((r: any) => r.status === "increase").length;
   const prevMon = E.addDays(E.thisMonday(), -7);
+  const slot = E.weekSchedule(E.mondayIso(date)).find((x: any) => x.day === day && x.date === date);
   let seen = "";
   try { seen = localStorage.getItem("noteSeen") || ""; } catch {}
   const hasNote = !!notes[prevMon] && seen < prevMon;
@@ -80,15 +81,25 @@ export function Today() {
       <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Seg label="Día" tall value={day} onChange={setDay}
-            options={planDays.map((d: any) => ({ v: d.id, label: <><span>{d.id} · {dayName(d).slice(0, 3)}</span><small>{focusName(d)}</small></> }))} />
+            options={planDays.map((d: any) => ({ v: d.id, label: <><span>{d.id} · {(w => w.charAt(0).toUpperCase() + w.slice(1))(wdName(E.nearestDateFor(d.id), true).slice(0, 3))}</span><small>{focusName(d)}</small></> }))} />
         </div>
         <label className="datechip press" title="Fecha de la sesión">
           <Icon n="cal" size="sm" />
           <span className="num">{shortDate(date)}</span>
-          <input type="date" id="session-date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Fecha de la sesión" />
+          <input type="date" id="session-date" value={date} aria-label="Fecha de la sesión" onChange={(e) => {
+            const v = e.target.value; if (!v) return;
+            const mv = setDate(v);
+            if (mv) toast(`${mv.day} pasa al ${wdName(mv.to).toLowerCase()} ${E.parseIso(mv.to).getDate()}`, { description: "Solo esta semana · el plan no cambia" });
+          }} />
         </label>
       </div>
 
+      {slot?.moved && !saved && (
+        <button className="movedline press" onClick={() => useUI.setState({ sched: true })}>
+          <span>Movida del {wdName(slot.planned).toLowerCase()} {E.parseIso(slot.planned).getDate()} · el plan no cambia</span>
+          <span className="faint">Reprogramar</span>
+        </button>
+      )}
       {hasNote && !dirty && (
         <button className="card pad press" style={{ width: "100%", textAlign: "left", marginTop: 10, display: "flex", gap: 12, alignItems: "center" }} onClick={() => go("semana")}>
           <Icon n="note" />

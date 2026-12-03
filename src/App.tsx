@@ -12,6 +12,7 @@ import { Library, TechniqueOverlay } from "./screens/Library";
 import { Home } from "./screens/Home";
 import { Calendar } from "./screens/Calendar";
 import { SessionSummary } from "./components/SessionSummary";
+import { Reschedule } from "./components/Reschedule";
 import { Plan } from "./screens/Plan";
 import { Settings } from "./screens/Settings";
 import { UpdatePrompt } from "./components/UpdatePrompt";
@@ -70,6 +71,7 @@ export function App() {
       <CommandMenu />
       <TechniqueOverlay />
       <SessionSummary />
+      <Reschedule />
       <UpdatePrompt />
     </>
   );

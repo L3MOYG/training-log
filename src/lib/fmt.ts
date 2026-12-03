@@ -8,6 +8,11 @@ export const TYPE_ES: Record<string, string> = { Compound: "Compuesto", Isolatio
 
 export const dayName = (day: any) => DAY_ES[day?.label] || day?.label || "";
 export const focusName = (day: any) => FOCUS_ES[day?.focus] || day?.focus || "";
+// Weekday of a date: "Jueves", or "jue" when short.
+export function wdName(iso: string, short = false) {
+  const w = E.parseIso(iso).toLocaleDateString("es-MX", { weekday: short ? "short" : "long" }).replace(".", "");
+  return short ? w : w.charAt(0).toUpperCase() + w.slice(1);
+}
 
 export function longDate(iso: string) {
   const s = E.parseIso(iso).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "");

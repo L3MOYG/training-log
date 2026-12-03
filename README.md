@@ -10,6 +10,8 @@ La app no guarda datos en este repositorio. Todo vive primero en el dispositivo 
 plan.json · settings.json · sessions/<fecha>_<día>.json · notes/<lunes>.json · health/<fecha>.json
 ```
 
+Reprogramar: el plan fija el día de cada sesión (A lunes, B miércoles, C viernes). `settings.moves` mueve una sesión a otro día de esa misma semana sin tocar el plan, con la clave del día planeado: `{"2026-12-02_B": "2026-12-03"}`. La semana siguiente vuelve al plan.
+
 El token es un fine-grained personal access token limitado a ese repositorio (Contents: read and write). Se guarda solo en el dispositivo.
 
 ## Desarrollo

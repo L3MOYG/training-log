@@ -18,6 +18,7 @@ type UI = {
   palette: boolean;
   why: number | null; // exercise index whose "why" sheet is open
   reviewWeek: string | null;
+  sched: boolean; // the week's schedule sheet
 };
 const TABS: Tab[] = ["inicio", "hoy", "calendario", "progreso", "semana", "biblioteca", "plan", "ajustes"];
 const hashTab = (): Tab => {
@@ -25,7 +26,7 @@ const hashTab = (): Tab => {
   return TABS.includes(h) ? h : "inicio";
 };
 export const useUI = create<UI>(() => ({
-  tab: hashTab(), day: null, date: null, open: [], progressKey: null, libKey: null, techKey: null, summaryId: null, calMonth: null, palette: false, why: null, reviewWeek: null,
+  tab: hashTab(), day: null, date: null, open: [], progressKey: null, libKey: null, techKey: null, summaryId: null, calMonth: null, palette: false, why: null, reviewWeek: null, sched: false,
 }));
 export function go(tab: Tab) {
   useUI.setState({ tab });
@@ -45,8 +46,56 @@ export function currentDayDate() {
 export function setDay(day: string) {
   useUI.setState({ day, date: E.nearestDateFor(day), open: [], why: null });
 }
-export function setDate(date: string) {
+// Changing the date of a session not yet saved, inside its own week, moves that week's slot (the plan stays).
+// Returns the move made, if any, so the screen can say so.
+export function setDate(date: string): { day: string; from: string; to: string } | null {
+  const { day, date: cur } = currentDayDate();
+  const mon = E.mondayIso(cur);
+  const slot = E.weekSchedule(mon).find((x: any) => x.day === day);
+  let moved = null;
+  if (slot && !slot.session && slot.date === cur && date !== cur && E.mondayIso(date) === mon) {
+    moveSlots(mon, { [day]: date });
+    moved = { day, from: cur, to: date };
+  }
   useUI.setState({ date, open: [], why: null });
+  return moved;
+}
+
+/* ---------- schedule ---------- */
+// Move slots of one week: {B: "2026-12-03"} (null or the planned date puts it back). A draft in progress moves too.
+export async function moveSlots(mon: string, changes: Record<string, string | null>) {
+  const moves: Record<string, string> = { ...(S.settings.moves || {}) };
+  const ui = useUI.getState(), drafts = useApp.getState().drafts;
+  for (const [day, to] of Object.entries(changes)) {
+    const from = E.scheduledDate(day, mon), k = E.slotKey(day, mon);
+    if (!to || to === E.plannedDate(day, mon)) delete moves[k]; else moves[k] = to;
+    const dest = to || E.plannedDate(day, mon);
+    if (dest === from) continue;
+    const d = drafts[sid(from, day)];
+    if (d && !drafts[sid(dest, day)]) { setDraft(sid(dest, day), { ...d, id: sid(dest, day) }); setDraft(sid(from, day), null); }
+    if (ui.day === day && ui.date === from) useUI.setState({ date: dest });
+  }
+  const keep = E.addDays(E.thisMonday(), -84); // twelve weeks of history is plenty
+  Object.keys(moves).forEach((k) => { if (k.slice(0, 10) < keep) delete moves[k]; });
+  await saveSettings({ moves });
+}
+
+// Make up a missed (or any pending) session on `to`: later pending sessions of the week slide so that, where the
+// week allows it, one rest day stays between sessions. Example: B Wed missed → B Thu, C Fri → Sat.
+export function makeupPlan(day: string, to: string = E.todayIso()): Record<string, string> {
+  const mon = E.mondayIso(to), sunday = E.addDays(mon, 6);
+  const out: Record<string, string> = { [day]: to };
+  let prev = to;
+  E.weekSchedule(mon)
+    .filter((x: any) => x.day !== day && !x.session && x.date >= to)
+    .forEach((x: any) => {
+      let d = x.date;
+      const rest = E.addDays(prev, 2), next = E.addDays(prev, 1);
+      if (d < rest) d = rest <= sunday ? rest : next <= sunday ? next : sunday;
+      if (d !== x.date) out[x.day] = d;
+      prev = d;
+    });
+  return out;
 }
 
 /* ---------- building ---------- */
