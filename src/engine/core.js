@@ -27,8 +27,9 @@ function fmtRange(mon){ return fmtShort(mon) + " – " + fmtShort(addDays(mon,6)
 // else the next pending slot of the week. Falls back to the weekday rule when the plan has no days.
 function defaultDay(){
   const t = todayIso(), w = weekSchedule(thisMonday());
-  const x = w.find(s => s.date===t && !s.session) || w.find(s => s.date===t) || w.find(s => !s.session && s.date>t);
+  const x = w.find(s => s.date===t && !s.session && !s.paused) || w.find(s => s.date===t && s.session) || w.find(s => !s.session && !s.paused && s.date>t);
   if (x) return x.day;
+  if (pauseAt(t)){ const n = nextSlot(); if (n) return n.day; }
   const wd = new Date().getDay(); if (wd<=1) return "A"; if (wd<=3) return "B"; return "C";
 }
 const todayIso = () => iso(new Date());
@@ -136,6 +137,7 @@ function phaseOf(mon){
   const dl = S.settings.deloadWeek || null;
   if (dl && mon===dl) return {week:CYCLE, name:"Descarga", deload:true, early:true};
   let start = S.settings.cycleStart || firstWeek();
+  for (const p of pauses()) if (pauseDays(p) >= LONG_PAUSE && mon >= mondayIso(p.until)){ const r = restartOf(p); if (r > start) start = r; }
   if (dl && mon > dl && addDays(dl,7) > start) start = addDays(dl,7);
   const w = weeksBetween(start, mon);
   const cw = w < 0 ? 1 : (w % CYCLE) + 1;
@@ -226,6 +228,14 @@ function engineRecommend(ex, day, asOf){
   const climb = workR.map(r => Math.min(hi, r + 1));
   const e1Last = Math.max(...work.map(s => s.w*(1 + (s.r + (s.q ?? rir))/30)));
   const extra = {hitAll, stalled, declining, top};
+
+  // First session back after a long pause: repeat the last session, no progression yet.
+  const back = pauses().find(p => pauseDays(p) >= LONG_PAUSE && last.date < p.until && asOf >= p.until);
+  if (back){
+    const gap = Math.round((parseIso(asOf) - parseIso(last.date))/DAY_MS);
+    return {...base, ...extra, status:"return", load: isBW(ex) ? null : top, reps: workR.join("·"),
+      why:`Regreso tras ${gap} días: repite lo del ${fmtShort(last.date)} (${isBW(ex) ? "" : fmtU(top, u)+" "+u+" × "}${workR.join("·")}) y vuelve a progresar desde la siguiente`};
+  }
 
   if (isBW(ex)){
     if (hitAll) return {...base, ...extra, status:"increase", reps: uniform(n, lo), why:`Llegaste a ${hi} en todas las series: ${ex.group==="Core" ? "hazlo más difícil (banco inclinado o tobillera) y reinicia en " + lo + " reps" : "haz la excéntrica en 3 s y reinicia en " + lo + " reps, o cambia la carga a Peso en el Plan"}`};
@@ -422,6 +432,21 @@ function projHorizon(lastDate){
   return {days: Math.max(7, Math.round((parseIso(end) - parseIso(lastDate))/DAY_MS)), endIso: end, which};
 }
 
+/* ---------- pauses (v11.4) ----------
+   settings.pauses: [{from, until, note?}]. No training from `from` until the day before `until` (the return day).
+   Paused slots are neither due nor missed. A pause of 14+ days restarts the 6-week cycle with adaptation, and the
+   first session back of each exercise repeats its last load instead of progressing. Past pauses stay as history. */
+const LONG_PAUSE = 14;
+function pauses(){ const p = S.settings?.pauses; return Array.isArray(p) ? p.filter(x => x && x.from && x.until && x.from < x.until) : []; }
+function pauseAt(date){ return pauses().find(p => date >= p.from && date < p.until) || null; }
+function pauseDays(p){ return Math.round((parseIso(p.until) - parseIso(p.from))/DAY_MS); }
+function pausedWeek(mon){ const end = addDays(mon,7); return pauses().some(p => p.from < end && p.until > mon); }
+// The cycle restarts on the return week's Monday when the return is Mon–Wed, else on the following Monday
+// (the days of the return week before it count as adaptation too).
+function restartOf(p){ const wd = parseIso(p.until).getDay(); return wd>=1 && wd<=3 ? mondayIso(p.until) : addDays(mondayIso(p.until),7); }
+// The next pending, unpaused session across the plan: {day, d, date}.
+function nextSlot(){ let best = null; (S.plan?.days||[]).forEach(d => { const date = nextDateFor(d.id); if (!best || date < best.date) best = {day:d.id, d, date}; }); return best; }
+
 /* ---------- schedule (v11.3) ----------
    The plan fixes each day's weekday (A Mon, B Wed, C Fri). settings.moves can shift ONE week's slot to another
    day of that same week, keyed by the planned slot: {"2026-12-02_B": "2026-12-03"}. The plan never changes. */
@@ -435,20 +460,20 @@ function weekSchedule(mon){
     const planned = plannedDate(d.id, mon);
     const session = S.sessions.find(s => s.day===d.id && s.date>=mon && s.date<end) || null;
     const date = session ? session.date : scheduledDate(d.id, mon);
-    return {day:d.id, d, planned, date, moved: date!==planned, session};
+    return {day:d.id, d, planned, date, moved: date!==planned, session, paused: !session && !!pauseAt(date)};
   }).sort((a,b) => a.date<b.date ? -1 : a.date>b.date ? 1 : 0);
 }
 // The plan day still pending on a date, if any.
-function dayOn(date){ const x = weekSchedule(mondayIso(date)).find(s => s.date===date && !s.session); return x ? x.d : null; }
+function dayOn(date){ const x = weekSchedule(mondayIso(date)).find(s => s.date===date && !s.session && !s.paused); return x ? x.d : null; }
 function nearestDateFor(day){ return weekSchedule(thisMonday()).find(s => s.day===day)?.date || plannedDate(day, thisMonday()); }
 // Next date this training day happens, today included (unless it is already logged).
 function nextDateFor(day){
   const t = todayIso(); let mon = thisMonday();
-  for (let k = 0; k < 104; k++, mon = addDays(mon,7)){ const x = weekSchedule(mon).find(s => s.day===day); if (x && !x.session && x.date>=t) return x.date; }
+  for (let k = 0; k < 104; k++, mon = addDays(mon,7)){ const x = weekSchedule(mon).find(s => s.day===day); if (x && !x.session && !x.paused && x.date>=t) return x.date; }
   return addDays(t,7);
 }
 
-const STATUS = {increase:"Subir", hold:"Mantener", reduce:"Bajar", reset:"Reiniciar", deload:"Descarga", estimate:"Estimado", new:"Nuevo", coach:"Claude"};
+const STATUS = {increase:"Subir", hold:"Mantener", reduce:"Bajar", reset:"Reiniciar", deload:"Descarga", estimate:"Estimado", new:"Nuevo", coach:"Claude", return:"Regreso"};
 
-return {S, rirOf, GROUPS, TYPES, DAY_WEEKDAY, KG_PER_LB, ADDED_LOAD, isAdded, CYCLE, DAY_MS, pad, iso, parseIso, mondayOf, mondayIso, addDays, weeksBetween, fmtShort, fmtRange, defaultDay, todayIso, thisMonday, uOf, toU, fromU, fmtU, fmtW, incU, stepU, snap, minAdd, repRange, rirNum, e1rm, isBW, MUSCLES, MUSCLE_MAP, musclesOf, hasVar, lastVariant, resolveEx, ownsKey, findEx, allExercises, bodyKg, sessionId, planDay, dayLabel, exposures, perf, sameLoad, improved, declined, firstWeek, phaseOf, MAX_JUMP, OVERSHOOT, loadFor, repsAt, effRir, minNext, jumpPlan, uniform, repTxt, engineRecommend, progressionPath, noteFor, recommend, STATUS, weekTotals, plannedSets, letterOf, mmss, targetReps, prevExposure, recordsFor, nextIncreaseTxt, estMinutes, hm, durationOf, lastSameDay, STALE_MS, reviewRecs, muscleSets, weekList, historyFor, weeklyBests, trendOf, projHorizon, nearestDateFor, nextDateFor, plannedDate, slotKey, scheduledDate, weekSchedule, dayOn};
+return {S, rirOf, GROUPS, TYPES, DAY_WEEKDAY, KG_PER_LB, ADDED_LOAD, isAdded, CYCLE, DAY_MS, pad, iso, parseIso, mondayOf, mondayIso, addDays, weeksBetween, fmtShort, fmtRange, defaultDay, todayIso, thisMonday, uOf, toU, fromU, fmtU, fmtW, incU, stepU, snap, minAdd, repRange, rirNum, e1rm, isBW, MUSCLES, MUSCLE_MAP, musclesOf, hasVar, lastVariant, resolveEx, ownsKey, findEx, allExercises, bodyKg, sessionId, planDay, dayLabel, exposures, perf, sameLoad, improved, declined, firstWeek, phaseOf, MAX_JUMP, OVERSHOOT, loadFor, repsAt, effRir, minNext, jumpPlan, uniform, repTxt, engineRecommend, progressionPath, noteFor, recommend, STATUS, weekTotals, plannedSets, letterOf, mmss, targetReps, prevExposure, recordsFor, nextIncreaseTxt, estMinutes, hm, durationOf, lastSameDay, STALE_MS, reviewRecs, muscleSets, weekList, historyFor, weeklyBests, trendOf, projHorizon, nearestDateFor, nextDateFor, plannedDate, slotKey, scheduledDate, weekSchedule, dayOn, LONG_PAUSE, pauses, pauseAt, pauseDays, pausedWeek, restartOf, nextSlot};
 }

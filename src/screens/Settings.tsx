@@ -5,6 +5,7 @@ import { exportBundle, importBundle, saveSettings, setPrefs, syncNow, useApp, ty
 import { repoInfo, ghMessage } from "../lib/github";
 import { Icon, Seg, Switch } from "../components/ui";
 import { ColorPicker } from "../components/ColorPicker";
+import { PauseCard } from "../components/PauseCard";
 
 const ACCENTS: [Accent, string, string, string][] = [
   ["indigo", "Indigo", "#4338CA", "#8C8EF7"], ["azul", "Azul", "#1D4ED8", "#7AA7FF"], ["teal", "Verde azulado", "#0F766E", "#4FD1C5"],
@@ -89,6 +90,9 @@ export function Settings() {
         <div className="set-row" style={{ padding: "8px 0" }}><div className="lb">Ajustar contraste automáticamente<small>Aclara u oscurece el color en cada tema hasta 4.5:1 para que el texto se lea</small></div><Switch checked={prefs.colors.fit} onChange={(v) => setPrefs({ colors: { ...prefs.colors, fit: v } })} label="Ajustar contraste" /></div>
         <div className="xact"><button className="btn sm press" onClick={() => setPrefs({ accent: "indigo", colors: { accent: "#6366F1", signal: "#D97706", tint: null, fit: true } })}>Restablecer colores</button></div>
       </div>
+
+      <div className="sec">Pausa</div>
+      <PauseCard />
 
       <div className="sec">Entrenamiento</div>
       <div className="card">

@@ -94,6 +94,12 @@ export function Today() {
         </label>
       </div>
 
+      {E.pauseAt(date) && !saved && (
+        <button className="movedline press" onClick={() => go("ajustes")}>
+          <span>En pausa hasta el {wdName(E.pauseAt(date).until).toLowerCase()} {E.parseIso(E.pauseAt(date).until).getDate()} · puedes registrar igual</span>
+          <span className="faint">Pausa</span>
+        </button>
+      )}
       {slot?.moved && !saved && (
         <button className="movedline press" onClick={() => useUI.setState({ sched: true })}>
           <span>Movida del {wdName(slot.planned).toLowerCase()} {E.parseIso(slot.planned).getDate()} · el plan no cambia</span>

@@ -101,8 +101,13 @@ export function compute(list: any[]) {
   return { xp, sets, sessions, prs, vol, streak, curDone, perSession, achievements, next, lv: levelOf(xp) };
 }
 
+// Consecutive full weeks (3 sessions). A week touched by a pause neither counts nor breaks the streak,
+// unless it was completed anyway.
 function streakAt(perWeek: Record<string, string[]>, mon: string) {
   let n = 0, m = mon;
-  while ((perWeek[m] || []).length >= 3) { n++; m = E.addDays(m, -7); }
+  for (let k = 0; k < 520; k++, m = E.addDays(m, -7)) {
+    if ((perWeek[m] || []).length >= 3) n++;
+    else if (!E.pausedWeek(m)) break;
+  }
   return n;
 }

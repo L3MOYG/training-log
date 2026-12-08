@@ -12,6 +12,8 @@ plan.json · settings.json · sessions/<fecha>_<día>.json · notes/<lunes>.json
 
 Reprogramar: el plan fija el día de cada sesión (A lunes, B miércoles, C viernes). `settings.moves` mueve una sesión a otro día de esa misma semana sin tocar el plan, con la clave del día planeado: `{"2026-12-02_B": "2026-12-03"}`. La semana siguiente vuelve al plan.
 
+Pausas: `settings.pauses` guarda `[{from, until, note}]` (`until` = día de regreso). Durante una pausa nada cuenta como perdido y la racha espera. Si dura 14 días o más, el ciclo de 6 semanas se reinicia al volver con adaptación, y la primera sesión de cada día repite la última carga de cada ejercicio.
+
 El token es un fine-grained personal access token limitado a ese repositorio (Contents: read and write). Se guarda solo en el dispositivo.
 
 ## Desarrollo

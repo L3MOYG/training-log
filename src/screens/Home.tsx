@@ -35,13 +35,14 @@ export function Home() {
 
   // This week's schedule (moves included). Next session: today's pending one, else the next pending one.
   const sched = E.weekSchedule(mon);
-  const todaySlot = sched.find((x: any) => x.date === today && !x.session);
+  const todaySlot = sched.find((x: any) => x.date === today && !x.session && !x.paused);
   const savedToday = S.sessions.find((s: any) => s.date === today) || null;
-  const upcoming = sched.find((x: any) => !x.session && x.date > today);
-  const nextWeek = !upcoming ? E.weekSchedule(E.addDays(mon, 7))[0] : null;
-  const nx = todaySlot || upcoming || nextWeek;
+  const upcoming = sched.find((x: any) => !x.session && !x.paused && x.date > today);
+  const nx = todaySlot || upcoming || E.nextSlot();
   const next = { d: nx.d, date: nx.date, moved: !!nx.moved, planned: nx.planned };
-  const missed = !todaySlot && !savedToday ? sched.find((x: any) => !x.session && x.date < today) : null;
+  const pz = E.pauseAt(today);
+  const paused = !!pz && !savedToday;
+  const missed = !todaySlot && !savedToday && !pz ? sched.find((x: any) => !x.session && !x.paused && x.date < today) : null;
   const b = buildEntry(next.d.id, next.date);
   const exs = b ? logExs(next.d.id, b.entry) : [];
   const recs = exs.map((ex: any) => E.recommend(ex, next.d.id, next.date));
@@ -65,35 +66,50 @@ export function Home() {
   });
   const daysTo = Math.round((E.parseIso(next.date) - E.parseIso(today)) / 86400000);
   const isToday = next.date === today && !savedToday;
-  const eyebrow = savedToday ? "Hoy · completada" : isToday ? (doneSets ? "Hoy · en curso" : "Hoy toca") : "Próxima sesión";
-  const sub = savedToday
+  const backIn = pz ? Math.round((E.parseIso(pz.until) - E.parseIso(today)) / 86400000) : 0;
+  const eyebrow = paused ? "En pausa" : savedToday ? "Hoy · completada" : isToday ? (doneSets ? "Hoy · en curso" : "Hoy toca") : "Próxima sesión";
+  const sub = paused
+    ? `${backIn === 1 ? "día" : "días"} · regreso ${wdName(next.date, true)} ${shortDate(next.date)}`
+    : savedToday
     ? `${savedToday.totals?.sets} series · ${Math.round(E.toU(savedToday.totals?.volume || 0)).toLocaleString("en-US")} ${S.unit}`
     : `${focusName(next.d)} · ${isToday ? "≈" + E.hm(E.estMinutes(exs, recs)) : daysTo === 1 ? "mañana" : `${wdName(next.date).toLowerCase()} ${E.parseIso(next.date).getDate()}`}${next.moved && !isToday ? " · movida" : ""}`;
   const extra = readinessExtra(null, h);
 
   return (
     <div className="screen home">
-      <div className="dial-wrap">
+      <div className={"dial-wrap" + (paused ? " paused" : "")}>
         <div className={"dial-glow" + (isToday ? " live" : "")} aria-hidden="true" />
         <Dial weekDays={weekDays} cycleWeek={ph.week} deload={!!ph.deload} pct={m.lv.pct}
-          label={`${eyebrow}: ${savedToday ? savedToday.day : next.d.id} ${focusName(next.d)}. Semana ${ph.week} de 6. ${weekDays.filter((w: any) => w.done).length} de 3 sesiones esta semana. Nivel ${m.lv.level}.`}>
+          label={(paused ? `En pausa. Faltan ${backIn} días: vuelves el ${wdName(next.date)} ${shortDate(next.date)} con ${next.d.id} ${focusName(next.d)}.` : `${eyebrow}: ${savedToday ? savedToday.day : next.d.id} ${focusName(next.d)}.`) + ` Semana ${ph.week} de 6. ${weekDays.filter((w: any) => w.done).length} de 3 sesiones esta semana. Nivel ${m.lv.level}.`}>
           <div className="dial-eyebrow">{eyebrow}</div>
-          <div className="dial-letter">{savedToday ? <Icon n="check" /> : next.d.id}</div>
+          <div className="dial-letter num">{paused ? backIn : savedToday ? <Icon n="check" /> : next.d.id}</div>
           <div className="dial-sub num">{sub}</div>
         </Dial>
       </div>
       <motion.div className="dial-meta" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.4 }}>
-        <span>Semana {ph.week} de 6 · {ph.name}</span>
-        <span className="dot" />
-        <span>{weekDays.filter((w: any) => w.done).length} de 3 esta semana</span>
+        {paused ? (
+          <>
+            <span>{pz.note || "Pausa"}</span>
+            <span className="dot" />
+            <span>{E.pauseDays(pz) >= E.LONG_PAUSE ? "Ciclo nuevo al volver" : "El ciclo sigue"}</span>
+          </>
+        ) : (
+          <>
+            <span>Semana {ph.week} de 6 · {ph.name}</span>
+            <span className="dot" />
+            <span>{weekDays.filter((w: any) => w.done).length} de 3 esta semana</span>
+          </>
+        )}
       </motion.div>
 
       <R i={1}>
         <div className="cta-row">
-          {savedToday ? (
+          {paused ? (
+            <button className="btn pill press" onClick={() => go("ajustes")}>Editar pausa</button>
+          ) : savedToday ? (
             <>
               <button className="btn primary pill press" onClick={() => useUI.setState({ summaryId: savedToday.id })}>Ver resumen</button>
-              <button className="btn pill press" onClick={() => openSession(next.d.id, next.date)}>Siguiente · {dayName(next.d).slice(0, 3)}</button>
+              <button className="btn pill press" onClick={() => openSession(next.d.id, next.date)}>Siguiente · {wdName(next.date, true)}</button>
             </>
           ) : (
             <button className={"btn primary pill press" + (isToday ? " ready" : "")} onClick={() => openSession(next.d.id, next.date)}>

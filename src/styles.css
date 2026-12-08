@@ -531,3 +531,11 @@ dl.tech dd { margin: 0; }
 .makeup .btn.pill { min-height: 40px; padding: 0 16px; font-size: 13px; }
 .movedline { width: 100%; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); border: 0; font-size: 13px; text-align: left; cursor: pointer; }
 .movedline .faint { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); opacity: 0.8; white-space: nowrap; }
+
+/* ---------- v11.4 · pausa ---------- */
+.dial-wrap.paused .dial > svg { opacity: 0.35; transition: opacity 0.4s ease; }
+.dial-wrap.paused .dial-letter { font-variant-numeric: tabular-nums; }
+.cday.paused .dn { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.pause-card .pz-in { width: 160px; flex: none; }
+.pause-card .set-row { gap: 12px; }
+.pz-hint { margin: 4px 0 0; padding: 0 16px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }

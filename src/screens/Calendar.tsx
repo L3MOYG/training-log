@@ -58,7 +58,7 @@ export function Calendar() {
                   const hc = health[date]?.charge;
                   const v = s ? 0.35 + 0.65 * ((s.totals?.volume || 0) / maxVol) : 0;
                   return (
-                    <button key={date} role="gridcell" className={"cday press" + (out ? " out" : "") + (date === today ? " today" : "") + (s ? " has" : "") + (sel === date ? " sel" : "")}
+                    <button key={date} role="gridcell" className={"cday press" + (out ? " out" : "") + (date === today ? " today" : "") + (s ? " has" : "") + (sel === date ? " sel" : "") + (!s && E.pauseAt(date) ? " paused" : "")}
                       aria-label={`${shortDate(date)}${s ? `, sesión ${s.day}` : p ? `, toca ${p.id}` : ""}${pr ? `, ${pr} récords` : ""}`} onClick={() => setSel(date)}>
                       <span className="dn num">{E.parseIso(date).getDate()}</span>
                       {s ? <span className="badge2" style={{ background: `color-mix(in srgb, var(--accent) ${Math.round(v * 100)}%, var(--surface-2))` }}>{s.day}</span>
